@@ -15,15 +15,6 @@ http://www.mulesoft.org/schema/mule/vm http://www.mulesoft.org/schema/mule/vm/cu
 		http://www.mulesoft.org/schema/mule/secure-properties/current/mule-secure-properties.xsd
 		http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd
 		http://www.mulesoft.org/schema/mule/amqp http://www.mulesoft.org/schema/mule/amqp/current/mule-amqp.xsd">
-
-	<vm:config name="VM_Config" doc:name="VM Config"
-		doc:id="b243a196-43ff-40ac-873d-2e20e614228c"
-		sendCorrelationId="ALWAYS">
-		<vm:queues>
-			<vm:queue queueName="contact-updates-trigger"
-				queueType="PERSISTENT" />
-		</vm:queues>
-	</vm:config>
 	
 	<configuration-properties
 		file="properties/${mule.env}-config.yaml"
