@@ -1,0 +1,47 @@
+app:
+  name: "prc-contact-notifications-app"
+  version: "1.0.0"
+  description: "Process API for syncing customer data and publishing notifications"
+
+scheduler:
+  frequency: "30"
+  timeUnit: "MINUTES"
+  cron: "0 */30 * ? * *"
+
+sync:
+  default:
+    watermark: "2026-02-15T00:00:00.000Z"
+  pageSize: "200"
+  failure:
+    threshold: "10"
+
+salesforce:
+  api:
+    host: "sys-salesforce-api-t4psbb.5sc6y6-4.usa-e2.cloudhub.io"
+    port: "443"
+    protocol: "HTTPS"
+    customers:
+      path: "api/v1/contacts"
+    reconnection:
+      frequency: "5000"
+      attempts: "3"
+
+rabbitmq:
+  host: "lionfish.rmq.cloudamqp.com"
+  port: "5672"
+  virtualHost: "xmxbxcyp"
+  exchange:
+    name: "abc-travel-contact-notifications-exchange"
+  routing:
+    key: "contact-notifications"
+  connection:
+    timeout: "30000"
+  reconnection:
+    frequency: "5000"
+    attempts: "3" 
+
+email:
+  subject:
+    template: "Customer Profile Update Notification"
+  template:
+    name: "customer-profile-update"

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:vm="http://www.mulesoft.org/schema/mule/vm"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:os="http://www.mulesoft.org/schema/mule/os"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+		http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/vm http://www.mulesoft.org/schema/mule/vm/current/mule-vm.xsd">
+
+	<flow name="customer-sync-scheduler-flow"
+		doc:name="Customer Sync Scheduler Flow"
+		doc:id="customer-sync-scheduler-flow" maxConcurrency="1">
+		<scheduler doc:name="Scheduler - Every 30 Minutes"
+			doc:id="customer-sync-scheduler" disallowConcurrentExecution="true">
+			<scheduling-strategy>
+				<cron expression="${scheduler.cron}" />
+			</scheduling-strategy>
+		</scheduler>
+		<ee:transform doc:name="Initialize Transaction" doc:id="7cefc475-6a8a-48c4-a118-56c7f5d22f58">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable resource="dataweave/var-target-system.dwl" variableName="targetSystem" />
+				<ee:set-variable resource="dataweave/var-source-system.dwl" variableName="sourceSystem" />
+				<ee:set-variable resource="dataweave/var-start-time.dwl" variableName="startTime" />
+				<ee:set-variable resource="dataweave/vars-business-id.dwl" variableName="businessId" />
+				<ee:set-variable resource="dataweave/total-records-processed.dwl" variableName="totalRecordsProcessed" />
+				<ee:set-variable variableName="pageNumber" ><![CDATA[1]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO"
+			doc:name="MAIN_START"
+			doc:id="log-main-flow-start"
+			message="#[output application/json indent = false&#10;var startTime = vars.startTime default now()&#10;var elapsedTime = (if (! isEmpty(startTime) ) (now() - startTime) as Number {unit: &quot;milliseconds&quot;} else 0)&#10;---&#10;{&#10;	&quot;event&quot;: &quot;MAIN_START&quot;,&#10;	&quot;message&quot;: &quot;Customer sync process started&quot;,&#10;	&quot;transactionId&quot;: correlationId,&#10;	&quot;businessId&quot;: null,&#10;	&quot;timestamp&quot;: now() as String { format: &quot;yyyy-MM-dd'T'HH:mm:ss.SSS'Z'&quot; },&#10;	&quot;elapsedTime&quot;: elapsedTime,&#10;	&quot;sourceSystem&quot;: vars.sourceSystem,&#10;	&quot;targetSystem&quot;: vars.targetSystem,&#10;	&quot;application&quot;: Mule::p(&quot;app.name&quot;),&#10;	&quot;environment&quot;: Mule::p(&quot;mule.env&quot;)&#10;}]" />
+		<os:retrieve key="lastRunTimestamp" doc:name="Retrieve Last Sync Timestamp" doc:id="retrieve-watermark" objectStore="customer-watermark-store" target="lastRunTimestamp">
+				<os:default-value><![CDATA[#[p('sync.default.watermark')]]]></os:default-value>
+			</os:retrieve>
+		<logger level="INFO"
+			doc:name="AFTER_CALL"
+			doc:id="log-watermark-retrieved"
+			message="#[output application/json indent = false&#10;var startTime = vars.startTime default now()&#10;var elapsedTime = (if (! isEmpty(startTime) ) (now() - startTime) as Number {unit: &quot;milliseconds&quot;} else 0)&#10;---&#10;{&#10;	&quot;event&quot;: &quot;AFTER_CALL&quot;,&#10;	&quot;message&quot;: &quot;Watermark retrieved - Starting sync from: &quot; ++ vars.lastRunTimestamp as String,&#10;	&quot;transactionId&quot;: correlationId,&#10;	&quot;businessId&quot;: null,&#10;	&quot;timestamp&quot;: now() as String { format: &quot;yyyy-MM-dd'T'HH:mm:ss.SSS'Z'&quot; },&#10;	&quot;elapsedTime&quot;: elapsedTime,&#10;	&quot;sourceSystem&quot;: vars.sourceSystem,&#10;	&quot;targetSystem&quot;: vars.targetSystem,&#10;	&quot;application&quot;: Mule::p(&quot;app.name&quot;),&#10;	&quot;environment&quot;: Mule::p(&quot;mule.env&quot;)&#10;}]" />
+		<flow-ref doc:name="fetch-and-process-contacts-flow" doc:id="fe25a824-d489-4bff-8185-ae7ed8e7e9d5" name="fetch-and-process-contacts-flow"/>
+		<logger level="INFO"
+			doc:name="MAIN_END_SUCCESS"
+			doc:id="log-main-flow-end-success"
+			message="#[output application/json indent = false&#10;var startTime = vars.startTime default now()&#10;var elapsedTime = (if (! isEmpty(startTime) ) (now() - startTime) as Number {unit: &quot;milliseconds&quot;} else 0)&#10;---&#10;{&#10;	&quot;event&quot;: &quot;MAIN_END_SUCCESS&quot;,&#10;	&quot;message&quot;: &quot;Customer sync completed successfully - Total records: &quot; ++ vars.totalRecordsProcessed as String,&#10;	&quot;transactionId&quot;: correlationId,&#10;	&quot;businessId&quot;: '',&#10;	&quot;timestamp&quot;: now() as String { format: &quot;yyyy-MM-dd'T'HH:mm:ss.SSS'Z'&quot; },&#10;	&quot;elapsedTime&quot;: elapsedTime,&#10;	&quot;sourceSystem&quot;: vars.sourceSystem,&#10;	&quot;targetSystem&quot;: vars.targetSystem,&#10;	&quot;application&quot;: Mule::p(&quot;app.name&quot;),&#10;	&quot;environment&quot;: Mule::p(&quot;mule.env&quot;)&#10;}]" />
+	</flow>
+</mule>

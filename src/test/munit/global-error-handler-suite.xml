@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns:munit="http://www.mulesoft.org/schema/mule/munit"
+	xmlns:munit-tools="http://www.mulesoft.org/schema/mule/munit-tools"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="
+		http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+		http://www.mulesoft.org/schema/mule/munit http://www.mulesoft.org/schema/mule/munit/current/mule-munit.xsd
+		http://www.mulesoft.org/schema/mule/munit-tools http://www.mulesoft.org/schema/mule/munit-tools/current/mule-munit-tools.xsd
+		http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+	<munit:config name="global-error-handler-suite" doc:name="global-error-handler-suite" />
+
+	<munit:test name="global-error-handler-any-error-test"
+		doc:name="Global Error Handler - Any Error - on-error-propagate"
+		doc:id="global-error-handler-any-error-test"
+		expectedErrorType="HTTP:CONNECTIVITY"
+		description="Verifies the global on-error-propagate ANY handler transforms errors into the standard error response payload">
+
+		<munit:behavior>
+			<munit-tools:mock-when doc:name="Mock os:retrieve - Return Watermark Timestamp" processor="os:retrieve">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:id" whereValue="retrieve-watermark" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:variables>
+						<munit-tools:variable key="lastRunTimestamp" value="#['2026-02-15T00:00:00.000Z']" />
+					</munit-tools:variables>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+
+			<munit-tools:mock-when doc:name="Mock flow-ref - fetch-and-process throws HTTP:CONNECTIVITY" processor="flow-ref">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:id" whereValue="fe25a824-d489-4bff-8185-ae7ed8e7e9d5" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:error typeId="HTTP:CONNECTIVITY" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<flow-ref name="customer-sync-scheduler-flow" doc:name="Execute customer-sync-scheduler-flow" />
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:assert-that doc:name="Assert error message is standard notification failure message"
+				expression="#[payload.error.message]"
+				is="#[MunitTools::equalTo('Failed to process notifications.')]" />
+			<munit-tools:assert-that doc:name="Assert error category is HTTP"
+				expression="#[payload.error.category]"
+				is="#[MunitTools::equalTo('HTTP')]" />
+			<munit-tools:assert-that doc:name="Assert error code is CONNECTIVITY"
+				expression="#[payload.error.code]"
+				is="#[MunitTools::equalTo('CONNECTIVITY')]" />
+			<munit-tools:assert-that doc:name="Assert timestamp is present"
+				expression="#[payload.error.timestamp]"
+				is="#[MunitTools::notNullValue()]" />
+		</munit:validation>
+
+	</munit:test>
+
+	<munit:test name="on-error-continue-failure-streak-test"
+		doc:name="On Error Continue - Failure Streak Below Threshold"
+		doc:id="on-error-continue-failure-streak-test"
+		description="Verifies on-error-continue catches a publish failure, increments failureStreak to 1, and continues processing (no CUSTOM:PUBLISH_FAILED since 1 is below threshold of 10)">
+
+		<munit:behavior>
+			<munit-tools:mock-when doc:name="Mock flow-ref - salesforce-system-api-call returns 1 record" processor="flow-ref">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:id" whereValue="3cc02e8c-9fb9-49fc-aa55-761267546c67" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:variables>
+						<munit-tools:variable key="currentRecordCount" value="#[1]" />
+						<munit-tools:variable key="updatedContactRecords" value="#[readUrl('classpath://processrecordssubflowtest/mock_contact_records.dwl', 'application/dw')]" />
+						<munit-tools:variable key="totalRecords" value="#[1]" />
+						<munit-tools:variable key="maxTimestamp" value="#['2026-02-17T10:00:00.000Z']" />
+					</munit-tools:variables>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+
+			<munit-tools:mock-when doc:name="Mock flow-ref - publish-to-mq throws MULE:CONNECTIVITY error" processor="flow-ref">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:id" whereValue="process-and-publish-customer-ref" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:error typeId="MULE:CONNECTIVITY" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<munit:set-event doc:name="Set Event - Required Variables">
+				<munit:variables>
+					<munit:variable key="lastRunTimestamp" value="#['2026-02-15T00:00:00.000Z']" />
+					<munit:variable key="startTime" value="#[now()]" />
+					<munit:variable key="pageNumber" value="#[1]" />
+					<munit:variable key="sourceSystem" value="#['Salesforce']" />
+					<munit:variable key="targetSystem" value="#['SMTP']" />
+					<munit:variable key="totalRecordsProcessed" value="#[0]" />
+				</munit:variables>
+			</munit:set-event>
+			<flow-ref name="process-records-sub-flow" doc:name="Execute process-records-sub-flow" />
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:assert-that doc:name="Assert failureStreak incremented to 1 by on-error-continue"
+				expression="#[vars.failureStreak]"
+				is="#[MunitTools::equalTo(1)]" />
+			<munit-tools:assert-that doc:name="Assert totalRecordsProcessed updated despite individual failure"
+				expression="#[vars.totalRecordsProcessed]"
+				is="#[MunitTools::equalTo(1)]" />
+		</munit:validation>
+
+	</munit:test>
+
+</mule>

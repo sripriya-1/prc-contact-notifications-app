@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+		http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+	<error-handler name="global-error-handler"
+		doc:name="Global Error Handler"
+		doc:id="global-error-handler">
+
+		<on-error-propagate type="ANY"
+			doc:name="Any Errors - Log Error Details"
+			doc:id="http-connectivity-timeout-error"
+			enableNotifications="true"
+			logException="true">
+			<logger level="ERROR" doc:name="START_FAILURE" doc:id="6b8748c9-94ea-4ba4-bef7-0c7be6a78ec4" message="#[output json indent = false&#10;var startTime = vars.startTime default now()&#10;var elapsedTime = (if (! isEmpty(startTime) ) (now() - startTime) as Number {unit: &quot;milliseconds&quot;} else 0)&#10;---&#10;{&#10;	&quot;event&quot;: &quot;START_FAILURE&quot;,&#10;	&quot;message&quot;: &quot;Notification processing failed - error handler initiated&quot;,&#10;	&quot;transactionId&quot;: vars.correlationId,&#10;	&quot;businessId&quot;: '',&#10;	&quot;timestamp&quot;: now() as String { format: &quot;yyyy-MM-dd'T'HH:mm:ss.SSS'Z'&quot; },&#10;	&quot;elapsedTime&quot;: elapsedTime,&#10;	&quot;sourceSystem&quot;: vars.sourceSystem,&#10;	&quot;targetSystem&quot;: vars.targetSystem,&#10;	&quot;application&quot;: Mule::p(&quot;app.name&quot;),&#10;	&quot;environment&quot;: Mule::p(&quot;mule.env&quot;)&#10;}]" />
+			<ee:transform doc:name="Transform Error Response" doc:id="f24c1f3f-a6b2-4c0d-91ca-721ae2de9a97" >
+				<ee:message >
+					<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+  "error": {
+    "category":  error.errorType.namespace default "MULE",
+    "code":  error.errorType.identifier default "UNKNOWN",
+    "timestamp": now() as String {format: "yyyy-MM-dd'T'HH:mm:ss.SSSZ"},
+    "correlationId": vars.correlationId default "",
+    "message": "Failed to process notifications.",
+    "exception": error.description default "",
+    "detailedMessage": error.detailedDescription default ""
+  }
+}]]></ee:set-payload>
+				</ee:message>
+			</ee:transform>
+			<logger level="ERROR" doc:name="ERROR_DETAILS" doc:id="f28eb96b-7032-46fa-8b2e-b1c943bfa809" message="#[output json indent = false&#10;var startTime = vars.startTime default now()&#10;var elapsedTime = (if (! isEmpty(startTime) ) (now() - startTime) as Number {unit: &quot;milliseconds&quot;} else 0)&#10;---&#10;{&#10;	&quot;event&quot;: &quot;ERROR_DETAILS&quot;,&#10;	&quot;message&quot;: &quot;Error payload: #[payload]&quot;,&#10;	&quot;transactionId&quot;: vars.correlationId,&#10;	&quot;businessId&quot;: '',&#10;	&quot;timestamp&quot;: now() as String { format: &quot;yyyy-MM-dd'T'HH:mm:ss.SSS'Z'&quot; },&#10;	&quot;elapsedTime&quot;: elapsedTime,&#10;	&quot;sourceSystem&quot;: vars.sourceSystem,&#10;	&quot;targetSystem&quot;: vars.targetSystem,&#10;	&quot;application&quot;: Mule::p(&quot;app.name&quot;),&#10;	&quot;environment&quot;: Mule::p(&quot;mule.env&quot;)&#10;}]" />
+			<logger level="INFO" doc:name="MAIN_END_FAILURE" doc:id="a8cf6bda-7bd0-43ec-906f-12ef88c33f13" message="#[output json indent = false&#10;var startTime = vars.startTime default now()&#10;var elapsedTime = (if (! isEmpty(startTime) ) (now() - startTime) as Number {unit: &quot;milliseconds&quot;} else 0)&#10;---&#10;{&#10;	&quot;event&quot;: &quot;MAIN_END_FAILURE&quot;,&#10;	&quot;message&quot;: &quot;Notification processing scheduler completed with failure.&quot;,&#10;	&quot;transactionId&quot;: vars.correlationId,&#10;	&quot;businessId&quot;: '',&#10;	&quot;timestamp&quot;: now() as String { format: &quot;yyyy-MM-dd'T'HH:mm:ss.SSS'Z'&quot; },&#10;	&quot;elapsedTime&quot;: elapsedTime,&#10;	&quot;sourceSystem&quot;: vars.sourceSystem,&#10;	&quot;targetSystem&quot;: vars.targetSystem,&#10;	&quot;application&quot;: Mule::p(&quot;app.name&quot;),&#10;	&quot;environment&quot;: Mule::p(&quot;mule.env&quot;)&#10;}]" />
+		</on-error-propagate>
+	</error-handler>
+</mule>

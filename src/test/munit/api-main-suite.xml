@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns:munit="http://www.mulesoft.org/schema/mule/munit"
+	xmlns:munit-tools="http://www.mulesoft.org/schema/mule/munit-tools"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="
+		http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+		http://www.mulesoft.org/schema/mule/munit http://www.mulesoft.org/schema/mule/munit/current/mule-munit.xsd
+		http://www.mulesoft.org/schema/mule/munit-tools http://www.mulesoft.org/schema/mule/munit-tools/current/mule-munit-tools.xsd
+		http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+	<munit:config name="api-main-suite" doc:name="api-main-suite" />
+
+	<munit:test name="customer-sync-scheduler-flow-test"
+		doc:name="Customer Sync Scheduler Flow - Success"
+		doc:id="customer-sync-scheduler-flow-test"
+		description="Verifies scheduler flow initializes transaction variables, retrieves the watermark from Object Store, and delegates to the fetch-and-process sub-flow">
+
+		<munit:behavior>
+			<munit-tools:mock-when doc:name="Mock os:retrieve - Return Watermark Timestamp" processor="os:retrieve">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:id" whereValue="retrieve-watermark" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:variables>
+						<munit-tools:variable key="lastRunTimestamp" value="#['2026-02-15T00:00:00.000Z']" />
+					</munit-tools:variables>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+
+			<munit-tools:mock-when doc:name="Mock flow-ref - fetch-and-process-contacts-flow" processor="flow-ref">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:id" whereValue="fe25a824-d489-4bff-8185-ae7ed8e7e9d5" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:variables>
+						<munit-tools:variable key="totalRecordsProcessed" value="#[5]" />
+					</munit-tools:variables>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<flow-ref name="customer-sync-scheduler-flow" doc:name="Execute customer-sync-scheduler-flow" />
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:assert-that doc:name="Assert startTime is initialized"
+				expression="#[vars.startTime]"
+				is="#[MunitTools::notNullValue()]" />
+			<munit-tools:assert-that doc:name="Assert lastRunTimestamp retrieved from watermark"
+				expression="#[vars.lastRunTimestamp]"
+				is="#[MunitTools::equalTo('2026-02-15T00:00:00.000Z')]" />
+			<munit-tools:assert-that doc:name="Assert sourceSystem is set"
+				expression="#[vars.sourceSystem]"
+				is="#[MunitTools::equalTo('Salesforce')]" />
+			<munit-tools:assert-that doc:name="Assert targetSystem is set"
+				expression="#[vars.targetSystem]"
+				is="#[MunitTools::equalTo('SMTP')]" />
+			<munit-tools:assert-that doc:name="Assert pageNumber initialized to 1"
+				expression="#[vars.pageNumber]"
+				is="#[MunitTools::equalTo(1)]" />
+			<munit-tools:verify-call doc:name="Verify fetch-and-process-contacts-flow called once" processor="flow-ref" times="1">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:id" whereValue="fe25a824-d489-4bff-8185-ae7ed8e7e9d5" />
+				</munit-tools:with-attributes>
+			</munit-tools:verify-call>
+		</munit:validation>
+
+	</munit:test>
+
+</mule>

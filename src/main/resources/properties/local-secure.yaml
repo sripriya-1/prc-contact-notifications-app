@@ -1,0 +1,10 @@
+# RabbitMQ Secure Properties
+rabbitmq:
+  username: "![z0cMM8iA8LHZh5UEPNPlfQ==]"
+  password: "![mbFeQtqUxXrM2p3ViFtw7NdgwNnrO1YsjbXdExbKhSK5rq0jpUV3UVY91UOltoGw]"
+
+# Salesforce SAPI Secure Properties
+salesforce:
+  api:
+    clientId: "![8E+tB++SACxwHZdGl5iFGTZ0l4QSG5Ogv2jGalGa1zRBum+GUiaE76yH5gujpveJ]"
+    clientSecret: "![wpTot0hhEQllVSrvc7L8uh5+ZzhrS4MhIqPQ+WXBl15sAcKFq1xTS+wnwiKGGC3r]"

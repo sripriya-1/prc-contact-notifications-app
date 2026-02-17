@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:vm="http://www.mulesoft.org/schema/mule/vm"
+	xmlns:amqp="http://www.mulesoft.org/schema/mule/amqp"
+	xmlns:os="http://www.mulesoft.org/schema/mule/os"
+	xmlns:json="http://www.mulesoft.org/schema/mule/json"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+		http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+		http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+		http://www.mulesoft.org/schema/mule/json http://www.mulesoft.org/schema/mule/json/current/mule-json.xsd
+		http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd
+		http://www.mulesoft.org/schema/mule/amqp http://www.mulesoft.org/schema/mule/amqp/current/mule-amqp.xsd
+http://www.mulesoft.org/schema/mule/vm http://www.mulesoft.org/schema/mule/vm/current/mule-vm.xsd">
+
+	<sub-flow name="fetch-and-process-contacts-flow" doc:id="5240d331-6547-4ae1-87eb-0a115c7ef2e2">
+		<flow-ref doc:name="Process First Page" doc:id="6ec0e1c4-3d98-4be6-b7c5-2ee53770d176" name="process-records-sub-flow" />
+		<set-variable value='#[%dw 2.0&#10;output application/json&#10;import * from dw::core::Numbers&#10;// Formula: (Total / Size) rounded up, minus the page already processed&#10;---&#10;ceil(vars.totalRecords / (p("sync.pageSize") default 100)) - 1]' doc:name="remainingPages" doc:id="a22dbe46-5fe7-4a61-84cd-53c285c1f6e1" variableName="remainingPages" />
+		<choice doc:name="remainingPages &gt; 0 ?" doc:id="1fbb684f-5954-4c5b-aefc-df0a4992d2d4" >
+			<when expression="#[vars.remainingPages &gt; 0]">
+				<logger level="INFO" doc:name="SUB_PROGRESS" doc:id="a1cd8e4a-50e2-4bcb-93f1-e27508f3e906" message="#[output application/json indent = false&#10;var startTime = vars.startTime default now()&#10;var elapsedTime = (if (! isEmpty(startTime) ) (now() - startTime) as Number {unit: &quot;milliseconds&quot;} else 0)&#10;---&#10;{&#10;	&quot;event&quot;: &quot;SUB_PROGRESS&quot;,&#10;	&quot;message&quot;: &quot;Total page count : #[(vars.remainingPages + 1)]&quot;,&#10;	&quot;transactionId&quot;: correlationId,&#10;	&quot;businessId&quot;: '',&#10;	&quot;timestamp&quot;: now() as String { format: &quot;yyyy-MM-dd'T'HH:mm:ss.SSS'Z'&quot; },&#10;	&quot;elapsedTime&quot;: elapsedTime,&#10;	&quot;sourceSystem&quot;: vars.sourceSystem default '',&#10;	&quot;targetSystem&quot;: vars.targetSystem default '',&#10;	&quot;application&quot;: Mule::p(&quot;app.name&quot;),&#10;	&quot;environment&quot;: Mule::p(&quot;mule.env&quot;)&#10;}]" />
+				<foreach doc:name="For Each Page in remainingPages" doc:id="e64fb62b-c5f4-49b9-9a0d-f216d63fa745" collection="#[1 to vars.remainingPages]">
+					<set-variable value="#[(vars.pageNumber default 0) + 1]" doc:name="Increment Page Number" doc:id="feba2931-eae9-4e35-8063-ad5a86a9b1da" variableName="pageNumber" />
+					<flow-ref doc:name="Process Next Page" doc:id="7d535e81-e7d2-4ddf-8144-ad03f66fbdc3" name="process-records-sub-flow" />
+					<flow-ref doc:name="Update Watermark" doc:id="87b900e2-c4b5-452d-b80f-6914e95a8488" name="update-watermark-flow" />
+				</foreach>
+			</when>
+			<otherwise>
+				<logger level="INFO" doc:name="SUB_PROGRESS" doc:id="ed9d8a54-ced7-43c5-a8fc-e14925d7ee57" message="#[output application/json indent = false&#10;var startTime = vars.startTime default now()&#10;var elapsedTime = (if (! isEmpty(startTime) ) (now() - startTime) as Number {unit: &quot;milliseconds&quot;} else 0)&#10;---&#10;{&#10;	&quot;event&quot;: &quot;SUB_PROGRESS&quot;,&#10;	&quot;message&quot;: &quot;No more pages: #[vars.remainingPages default '']&quot;,&#10;	&quot;transactionId&quot;: correlationId,&#10;	&quot;businessId&quot;: '',&#10;	&quot;timestamp&quot;: now() as String { format: &quot;yyyy-MM-dd'T'HH:mm:ss.SSS'Z'&quot; },&#10;	&quot;elapsedTime&quot;: elapsedTime,&#10;	&quot;sourceSystem&quot;: vars.sourceSystem default '',&#10;	&quot;targetSystem&quot;: vars.targetSystem default '',&#10;	&quot;application&quot;: Mule::p(&quot;app.name&quot;),&#10;	&quot;environment&quot;: Mule::p(&quot;mule.env&quot;)&#10;}]" />
+			</otherwise>
+		</choice>
+		<set-variable value="#[vars.startTime as String]" doc:name="maxTimestamp" doc:id="984c63a1-bdf9-428e-868e-ce2c684d405e" variableName="maxTimestamp" />
+		<flow-ref doc:name="Update Watermark" doc:id="fa8ec8c5-3bd5-4b38-ad0d-d2f6a3b1fb97" name="update-watermark-flow" />
+	</sub-flow>
+	<sub-flow name="process-records-sub-flow" doc:id="f395d642-dc9a-4694-befd-fd1f214fc0a2" >
+		<logger level="INFO" doc:name="SUB_START" doc:id="b992c335-796e-4464-a991-74c133d0dbad" message="#[output application/json indent = false&#10;var startTime = vars.startTime default now()&#10;var elapsedTime = (if (! isEmpty(startTime) ) (now() - startTime) as Number {unit: &quot;milliseconds&quot;} else 0)&#10;---&#10;{&#10;	&quot;event&quot;: &quot;SUB_START&quot;,&#10;	&quot;message&quot;: &quot;Fetching customers from Salesforce System API : Page Number - #[vars.pageNumber default '']&quot;,&#10;	&quot;transactionId&quot;: correlationId,&#10;	&quot;businessId&quot;: '',&#10;	&quot;timestamp&quot;: now() as String { format: &quot;yyyy-MM-dd'T'HH:mm:ss.SSS'Z'&quot; },&#10;	&quot;elapsedTime&quot;: elapsedTime,&#10;	&quot;sourceSystem&quot;: vars.sourceSystem default '',&#10;	&quot;targetSystem&quot;: vars.targetSystem default '',&#10;	&quot;application&quot;: Mule::p(&quot;app.name&quot;),&#10;	&quot;environment&quot;: Mule::p(&quot;mule.env&quot;)&#10;}]" />
+		<flow-ref doc:name="salesforce-system-api-call-sub-flow" doc:id="3cc02e8c-9fb9-49fc-aa55-761267546c67" name="salesforce-system-api-call-sub-flow" />
+		<choice doc:name="Choice - Any Records?" doc:id="choice-any-records">
+			<when expression="#[vars.currentRecordCount &gt; 0]">
+				<foreach doc:name="For Each Customer Record" doc:id="foreach-customer-record" collection="#[vars.updatedContactRecords]">
+					<try doc:name="Try" doc:id="d6d1b43c-fe3a-4ebc-971a-29bfc4a4692a">
+						<set-variable variableName="businessId" value="#[payload.Id default '']" doc:name="Set Business ID" doc:id="set-business-id" />
+						<flow-ref name="publish-to-mq-sub-flow" doc:name="Publish Contact Notifications" doc:id="process-and-publish-customer-ref" />
+						<remove-variable doc:name="failureStreak" doc:id="96fe5523-46ac-4503-80bf-747c3a4807a9" variableName="failureStreak" />
+						<error-handler>
+							<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="ebbc56d3-90e8-4dd5-93e0-03316a28a98c">
+								<logger level="INFO" doc:name="SUB_ERROR" doc:id="3936536e-936d-4909-bb59-b6c0ef62f2c5" message="#[output application/json indent = false&#10;var startTime = vars.startTime default now()&#10;var elapsedTime = (if (! isEmpty(startTime) ) (now() - startTime) as Number {unit: &quot;milliseconds&quot;} else 0)&#10;---&#10;{&#10;	&quot;event&quot;: &quot;SUB_ERROR&quot;,&#10;	&quot;message&quot;: &quot;Failed publishing record: #[payload.Id default ''] ::: Error: #[error.errorDescription default '']&quot;,&#10;	&quot;transactionId&quot;: correlationId,&#10;	&quot;businessId&quot;: '',&#10;	&quot;timestamp&quot;: now() as String { format: &quot;yyyy-MM-dd'T'HH:mm:ss.SSS'Z'&quot; },&#10;	&quot;elapsedTime&quot;: elapsedTime,&#10;	&quot;sourceSystem&quot;: vars.sourceSystem default '',&#10;	&quot;targetSystem&quot;: vars.targetSystem default '',&#10;	&quot;application&quot;: Mule::p(&quot;app.name&quot;),&#10;	&quot;environment&quot;: Mule::p(&quot;mule.env&quot;)&#10;}]" />
+								<set-variable value="#[(vars.failureStreak default 0) + 1]" doc:name="failureStreak" doc:id="bcb06b10-09bf-4aff-a349-1ffa4f5fbb54" variableName="failureStreak" />
+							</on-error-continue>
+						</error-handler>
+					</try>
+					<choice doc:name="Choice" doc:id="527255d7-3278-49ae-9f64-5f3011b4bd6f">
+						<when expression="#[((not isEmpty(vars.failureStreak)) and (vars.failureStreak &gt;= Mule::p('sync.failure.threshold'))) or (Mule::p('sync.failure.threshold') == -1)]">
+							<raise-error doc:name="CUSTOM:PUBLISH_FAILED" doc:id="5de864e1-cc16-4d1b-b580-1576475dfc91" type="CUSTOM:PUBLISH_FAILED" description="Email publish sub-flow is continously failing - Breaking the flow and retries in next schedule" />
+						</when>
+					</choice>
+				</foreach>
+				<set-variable variableName="totalRecordsProcessed" value="#[(vars.totalRecordsProcessed default 0) + (vars.currentRecordCount default 0)]" doc:name="Update Total Records Count" doc:id="update-total-records-count" />
+				<logger level="INFO" doc:name="SUB_END_SUCCESS" doc:id="log-page-results" message="#[output application/json indent = false&#10;var startTime = vars.startTime default now()&#10;var elapsedTime = (if (! isEmpty(startTime) ) (now() - startTime) as Number {unit: &quot;milliseconds&quot;} else 0)&#10;---&#10;{&#10;	&quot;event&quot;: &quot;SUB_END_SUCCESS&quot;,&#10;	&quot;message&quot;: &quot;Customers records processed successfully - Records Retrieved: &quot; ++ vars.currentRecordCount as String,&#10;	&quot;transactionId&quot;: correlationId,&#10;	&quot;businessId&quot;: '',&#10;	&quot;timestamp&quot;: now() as String { format: &quot;yyyy-MM-dd'T'HH:mm:ss.SSS'Z'&quot; },&#10;	&quot;elapsedTime&quot;: elapsedTime,&#10;	&quot;sourceSystem&quot;: vars.sourceSystem default '',&#10;	&quot;targetSystem&quot;: vars.targetSystem default '',&#10;	&quot;application&quot;: Mule::p(&quot;app.name&quot;),&#10;	&quot;environment&quot;: Mule::p(&quot;mule.env&quot;)&#10;}]" />
+			</when>
+		</choice>
+	</sub-flow>
+	<sub-flow name="publish-to-mq-sub-flow"
+		doc:name="Process and Publish Customer Sub Flow"
+		doc:id="process-and-publish-customer-flow">
+		<logger level="INFO"
+			doc:name="SUB_START"
+			doc:id="log-process-sub-flow-start"
+			message="#[output application/json indent = false&#10;var startTime = vars.startTime default now()&#10;var elapsedTime = (if (! isEmpty(startTime) ) (now() - startTime) as Number {unit: &quot;milliseconds&quot;} else 0)&#10;---&#10;{&#10;	&quot;event&quot;: &quot;SUB_START&quot;,&#10;	&quot;message&quot;: &quot;Processing customer record - ID: &quot; ++ (payload.Id default &quot;Unknown&quot;),&#10;	&quot;transactionId&quot;: correlationId,&#10;	&quot;businessId&quot;: vars.businessId,&#10;	&quot;timestamp&quot;: now() as String { format: &quot;yyyy-MM-dd'T'HH:mm:ss.SSS'Z'&quot; },&#10;	&quot;elapsedTime&quot;: elapsedTime,&#10;	&quot;sourceSystem&quot;: vars.sourceSystem default '',&#10;	&quot;targetSystem&quot;: vars.targetSystem default '',&#10;	&quot;application&quot;: Mule::p(&quot;app.name&quot;),&#10;	&quot;environment&quot;: Mule::p(&quot;mule.env&quot;)&#10;}]" />
+		<json:validate-schema schema="schemas/customer-profile-schema.json"
+			doc:name="Validate Customer Schema"
+			doc:id="validate-customer-schema" />
+		<logger level="INFO"
+			doc:name="AFTER_CALL"
+			doc:id="log-validation-success"
+			message="#[output application/json indent = false&#10;var startTime = vars.startTime default now()&#10;var elapsedTime = (if (! isEmpty(startTime) ) (now() - startTime) as Number {unit: &quot;milliseconds&quot;} else 0)&#10;---&#10;{&#10;	&quot;event&quot;: &quot;AFTER_CALL&quot;,&#10;	&quot;message&quot;: &quot;Customer schema validation successful&quot;,&#10;	&quot;transactionId&quot;: correlationId,&#10;	&quot;businessId&quot;: vars.businessId,&#10;	&quot;timestamp&quot;: now() as String { format: &quot;yyyy-MM-dd'T'HH:mm:ss.SSS'Z'&quot; },&#10;	&quot;elapsedTime&quot;: elapsedTime,&#10;	&quot;sourceSystem&quot;: vars.sourceSystem default '',&#10;	&quot;targetSystem&quot;: vars.targetSystem default '',&#10;	&quot;application&quot;: Mule::p(&quot;app.name&quot;),&#10;	&quot;environment&quot;: Mule::p(&quot;mule.env&quot;)&#10;}]" />
+		<ee:transform doc:name="Transform to Email Payload"
+			doc:id="transform-to-email-payload">
+			<ee:message>
+				<ee:set-payload resource="dwl/build-email-payload.dwl" />
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO"
+			doc:name="BEFORE_CALL"
+			doc:id="log-before-rabbitmq-publish"
+			message="#[output application/json indent = false&#10;var startTime = vars.startTime default now()&#10;var elapsedTime = (if (! isEmpty(startTime) ) (now() - startTime) as Number {unit: &quot;milliseconds&quot;} else 0)&#10;---&#10;{&#10;	&quot;event&quot;: &quot;BEFORE_CALL&quot;,&#10;	&quot;message&quot;: &quot;Publishing customer notification to RabbitMQ - Email: &quot; ++ (payload.recipientEmailIds default &quot;Unknown&quot;),&#10;	&quot;transactionId&quot;: correlationId,&#10;	&quot;businessId&quot;: vars.businessId,&#10;	&quot;timestamp&quot;: now() as String { format: &quot;yyyy-MM-dd'T'HH:mm:ss.SSS'Z'&quot; },&#10;	&quot;elapsedTime&quot;: elapsedTime,&#10;	&quot;sourceSystem&quot;: vars.sourceSystem default '',&#10;	&quot;targetSystem&quot;: vars.targetSystem default '',&#10;	&quot;application&quot;: Mule::p(&quot;app.name&quot;),&#10;	&quot;environment&quot;: Mule::p(&quot;mule.env&quot;)&#10;}]" />
+		<amqp:publish doc:name="Publish to RabbitMQ"
+			doc:id="publish-to-rabbitmq"
+			config-ref="AMQP_Config"
+			exchangeName="${rabbitmq.exchange.name}" deliveryMode="PERSISTENT" sendCorrelationId="ALWAYS">
+			<amqp:routing-keys>
+				<amqp:routing-key value="${rabbitmq.routing.key}" />
+			</amqp:routing-keys>
+			<amqp:message>
+				<amqp:body><![CDATA[#[output application/json 
+--- 
+payload]]]></amqp:body>
+				<amqp:properties contentType="application/json" correlationId="#[correlationId]" messageId="#[vars.businessId]"/>
+				<amqp:headers ><![CDATA[#[{
+	"x-event-source": vars.sourceSystem default 'Salesforce',
+	"x-event-target": vars.targetSystem default "SMTP",
+	"x-correlation-id": correlationId,
+	"x-business-id": vars.businessId default ''
+}]]]></amqp:headers>
+			</amqp:message>
+		</amqp:publish>
+		<logger level="INFO"
+			doc:name="SUB_END_SUCCESS"
+			doc:id="log-sub-flow-end-success"
+			message="#[output application/json indent = false&#10;var startTime = vars.startTime default now()&#10;var elapsedTime = (if (! isEmpty(startTime) ) (now() - startTime) as Number {unit: &quot;milliseconds&quot;} else 0)&#10;---&#10;{&#10;	&quot;event&quot;: &quot;SUB_END_SUCCESS&quot;,&#10;	&quot;message&quot;: &quot;Customer notification published successfully - Email: &quot; ++ (payload.recipientEmailIds default &quot;Unknown&quot;),&#10;	&quot;transactionId&quot;: correlationId,&#10;	&quot;businessId&quot;: vars.businessId,&#10;	&quot;timestamp&quot;: now() as String { format: &quot;yyyy-MM-dd'T'HH:mm:ss.SSS'Z'&quot; },&#10;	&quot;elapsedTime&quot;: elapsedTime,&#10;	&quot;sourceSystem&quot;: vars.sourceSystem default '',&#10;	&quot;targetSystem&quot;: vars.targetSystem default '',&#10;	&quot;application&quot;: Mule::p(&quot;app.name&quot;),&#10;	&quot;environment&quot;: Mule::p(&quot;mule.env&quot;)&#10;}]" />
+	</sub-flow>
+
+	<sub-flow name="salesforce-system-api-call-sub-flow" doc:id="d9f8ab0c-eccd-4796-a9b4-4defe5fa6230" >
+		<logger level="INFO" doc:name="BEFORE_CALL" doc:id="5fdb3f56-f65f-4dd9-9091-9091f39152bd" message="#[output application/json indent = false&#10;var startTime = vars.startTime default now()&#10;var elapsedTime = (if (! isEmpty(startTime) ) (now() - startTime) as Number {unit: &quot;milliseconds&quot;} else 0)&#10;---&#10;{&#10;	&quot;event&quot;: &quot;BEFORE_CALL&quot;,&#10;	&quot;message&quot;: &quot;Calling sys-salesforce-api GET contacts&quot;,&#10;	&quot;transactionId&quot;: correlationId,&#10;	&quot;businessId&quot;: '',&#10;	&quot;timestamp&quot;: now() as String { format: &quot;yyyy-MM-dd'T'HH:mm:ss.SSS'Z'&quot; },&#10;	&quot;elapsedTime&quot;: elapsedTime,&#10;	&quot;sourceSystem&quot;: vars.sourceSystem default '',&#10;	&quot;targetSystem&quot;:vars.targetSystem,&#10;	&quot;application&quot;: Mule::p(&quot;app.name&quot;),&#10;	&quot;environment&quot;: Mule::p(&quot;mule.env&quot;)&#10;}]" />
+		<http:request doc:name="GET Customers from Salesforce API" doc:id="e77a7326-a3d8-4b5c-8c58-ce53643a0c9b" config-ref="sys-salesforce-api-request-config" path="${salesforce.api.customers.path}" sendCorrelationId="ALWAYS" correlationId="#[correlationId]" >
+			<http:headers ><![CDATA[#[output application/java
+---
+{
+	"client_id": p('secure::salesforce.api.clientId'),
+	"client_secret": p('secure::salesforce.api.clientSecret'),
+	"x-fetch-record-count": ((vars.pageNumber default 1) == 1)
+}]]]></http:headers>
+			<http:query-params ><![CDATA[#[output application/java
+---
+{
+	"fromLastModifiedDate": vars.lastRunTimestamp,
+	"toLastModifiedDate": vars.startTime,
+	"pageSize": p("sync.pageSize"),
+	"pageNumber": vars.pageNumber default 1
+}]]]></http:query-params>
+		</http:request>
+		<logger level="INFO" doc:name="AFTER_CALL" doc:id="052eb3d0-1dee-4c08-b745-b4758e9edd44" message="#[output application/json indent = false&#10;var startTime = vars.startTime default now()&#10;var elapsedTime = (if (! isEmpty(startTime) ) (now() - startTime) as Number {unit: &quot;milliseconds&quot;} else 0)&#10;---&#10;{&#10;	&quot;event&quot;: &quot;AFTER_CALL&quot;,&#10;	&quot;message&quot;: &quot;Received response from sys-salesforce-api - Status: &quot; ++ attributes.statusCode as String,&#10;	&quot;transactionId&quot;: correlationId,&#10;	&quot;businessId&quot;: '',&#10;	&quot;timestamp&quot;: now() as String { format: &quot;yyyy-MM-dd'T'HH:mm:ss.SSS'Z'&quot; },&#10;	&quot;elapsedTime&quot;: elapsedTime,&#10;	&quot;sourceSystem&quot;: vars.sourceSystem default '',&#10;	&quot;targetSystem&quot;: vars.targetSystem default '',&#10;	&quot;application&quot;: Mule::p(&quot;app.name&quot;),&#10;	&quot;environment&quot;: Mule::p(&quot;mule.env&quot;)&#10;}]" />
+		<ee:transform doc:name="Response Records" doc:id="89e937fb-61bc-497e-90fd-8ac937ae7e84" >
+			<ee:message />
+			<ee:variables >
+				<ee:set-variable resource="dataweave/payload-updated-records.dwl" variableName="updatedContactRecords" />
+				<ee:set-variable resource="dataweave/vars-curr-record-count.dwl" variableName="currentRecordCount" />
+				<ee:set-variable resource="dataweave/var-max-timestamp.dwl" variableName="maxTimestamp" />
+				<ee:set-variable variableName="totalRecords" ><![CDATA[%dw 2.0
+output application/java
+---
+vars.totalRecords default (attributes.headers."x-total-records" default 0)]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+	</sub-flow>
+	<sub-flow name="update-watermark-flow"
+		doc:name="Update Watermark Sub Flow"
+		doc:id="update-watermark-flow">
+		<logger level="INFO"
+			doc:name="SUB_START"
+			doc:id="log-watermark-sub-flow-start"
+			message="#[output application/json indent = false&#10;var startTime = vars.startTime default now()&#10;var elapsedTime = (if (! isEmpty(startTime) ) (now() - startTime) as Number {unit: &quot;milliseconds&quot;} else 0)&#10;---&#10;{&#10;	&quot;event&quot;: &quot;SUB_START&quot;,&#10;	&quot;message&quot;: &quot;Updating watermark in Object Store&quot;,&#10;	&quot;transactionId&quot;: correlationId,&#10;	&quot;businessId&quot;: '',&#10;	&quot;timestamp&quot;: now() as String { format: &quot;yyyy-MM-dd'T'HH:mm:ss.SSS'Z'&quot; },&#10;	&quot;elapsedTime&quot;: elapsedTime,&#10;	&quot;sourceSystem&quot;: vars.sourceSystem default '',&#10;	&quot;targetSystem&quot;: vars.targetSystem default '',&#10;	&quot;application&quot;: Mule::p(&quot;app.name&quot;),&#10;	&quot;environment&quot;: Mule::p(&quot;mule.env&quot;)&#10;}]" />
+		<os:store key="lastRunTimestamp"
+			doc:name="Store New Watermark"
+			doc:id="store-new-watermark"
+			objectStore="customer-watermark-store">
+			<os:value><![CDATA[#[(vars.maxTimestamp default vars.startTime) as String]]]></os:value>
+		</os:store>
+		<logger level="INFO"
+			doc:name="SUB_END_SUCCESS"
+			doc:id="log-watermark-sub-flow-end-success"
+			message="#[output application/json indent = false&#10;var startTime = vars.startTime default now()&#10;var elapsedTime = (if (! isEmpty(startTime) ) (now() - startTime) as Number {unit: &quot;milliseconds&quot;} else 0)&#10;---&#10;{&#10;	&quot;event&quot;: &quot;SUB_END_SUCCESS&quot;,&#10;	&quot;message&quot;: &quot;Watermark updated successfully to: &quot; ++ vars.startTime as String,&#10;	&quot;transactionId&quot;: correlationId,&#10;	&quot;businessId&quot;: '',&#10;	&quot;timestamp&quot;: now() as String { format: &quot;yyyy-MM-dd'T'HH:mm:ss.SSS'Z'&quot; },&#10;	&quot;elapsedTime&quot;: elapsedTime,&#10;	&quot;sourceSystem&quot;: vars.sourceSystem default '',&#10;	&quot;targetSystem&quot;: vars.targetSystem default '',&#10;	&quot;application&quot;: Mule::p(&quot;app.name&quot;),&#10;	&quot;environment&quot;: Mule::p(&quot;mule.env&quot;)&#10;}]" />
+	</sub-flow>
+</mule>

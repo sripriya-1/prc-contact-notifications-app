@@ -1,0 +1,323 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns:munit="http://www.mulesoft.org/schema/mule/munit"
+	xmlns:munit-tools="http://www.mulesoft.org/schema/mule/munit-tools"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="
+		http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+		http://www.mulesoft.org/schema/mule/munit http://www.mulesoft.org/schema/mule/munit/current/mule-munit.xsd
+		http://www.mulesoft.org/schema/mule/munit-tools http://www.mulesoft.org/schema/mule/munit-tools/current/mule-munit-tools.xsd
+		http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+	<munit:config name="implementation-suite" doc:name="implementation-suite" />
+
+	<munit:test name="salesforce-system-api-call-sub-flow-test"
+		doc:name="Salesforce System API Call Sub Flow - Success"
+		doc:id="salesforce-system-api-call-sub-flow-test"
+		description="Verifies the HTTP request to sys-salesforce-api is made and the response is mapped to the correct flow variables">
+
+		<munit:behavior>
+			<munit-tools:mock-when doc:name="Mock http:request - GET Contacts from Salesforce" processor="http:request">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:id" whereValue="e77a7326-a3d8-4b5c-8c58-ce53643a0c9b" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:payload
+						value="#[readUrl('classpath://salesforcesystemapisubflowtest/mock_http_response.dwl', 'application/dw')]"
+						mediaType="application/java" />
+					<munit-tools:attributes
+						value="#[{ headers: { 'x-total-records': '1', 'content-type': 'application/json' }, statusCode: '200', reasonPhrase: 'OK' }]" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<munit:set-event doc:name="Set Event - Required Variables">
+				<munit:variables>
+					<munit:variable key="lastRunTimestamp" value="#['2026-02-15T00:00:00.000Z']" />
+					<munit:variable key="startTime" value="#[now()]" />
+					<munit:variable key="pageNumber" value="#[1]" />
+					<munit:variable key="sourceSystem" value="#['Salesforce']" />
+					<munit:variable key="targetSystem" value="#['SMTP']" />
+				</munit:variables>
+			</munit:set-event>
+			<flow-ref name="salesforce-system-api-call-sub-flow" doc:name="Execute salesforce-system-api-call-sub-flow" />
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:assert-that doc:name="Assert currentRecordCount equals 1"
+				expression="#[vars.currentRecordCount]"
+				is="#[MunitTools::equalTo(1)]" />
+			<munit-tools:assert-that doc:name="Assert updatedContactRecords has 1 record"
+				expression="#[sizeOf(vars.updatedContactRecords)]"
+				is="#[MunitTools::equalTo(1)]" />
+			<munit-tools:assert-that doc:name="Assert totalRecords is set"
+				expression="#[vars.totalRecords]"
+				is="#[MunitTools::notNullValue()]" />
+			<munit-tools:assert-that doc:name="Assert maxTimestamp is set"
+				expression="#[vars.maxTimestamp]"
+				is="#[MunitTools::notNullValue()]" />
+			<munit-tools:verify-call doc:name="Verify http:request called once" processor="http:request" times="1">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:id" whereValue="e77a7326-a3d8-4b5c-8c58-ce53643a0c9b" />
+				</munit-tools:with-attributes>
+			</munit-tools:verify-call>
+		</munit:validation>
+
+	</munit:test>
+
+	<munit:test name="update-watermark-flow-test"
+		doc:name="Update Watermark Flow - Success"
+		doc:id="update-watermark-flow-test"
+		description="Verifies the maxTimestamp is stored as the new watermark in Object Store">
+
+		<munit:behavior>
+			<munit-tools:mock-when doc:name="Mock os:store - Store New Watermark" processor="os:store">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:id" whereValue="store-new-watermark" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return />
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<munit:set-event doc:name="Set Event - maxTimestamp and startTime">
+				<munit:variables>
+					<munit:variable key="maxTimestamp" value="#['2026-02-17T10:00:00.000Z']" />
+					<munit:variable key="startTime" value="#[now()]" />
+					<munit:variable key="sourceSystem" value="#['Salesforce']" />
+					<munit:variable key="targetSystem" value="#['SMTP']" />
+				</munit:variables>
+			</munit:set-event>
+			<flow-ref name="update-watermark-flow" doc:name="Execute update-watermark-flow" />
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:verify-call doc:name="Verify os:store called once" processor="os:store" times="1">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:id" whereValue="store-new-watermark" />
+				</munit-tools:with-attributes>
+			</munit-tools:verify-call>
+		</munit:validation>
+
+	</munit:test>
+
+	<munit:test name="process-records-sub-flow-test"
+		doc:name="Process Records Sub Flow - Success"
+		doc:id="process-records-sub-flow-test"
+		description="Verifies records are fetched from Salesforce System API, iterated, published to RabbitMQ, and totalRecordsProcessed is updated">
+
+		<munit:behavior>
+			<munit-tools:mock-when doc:name="Mock flow-ref - salesforce-system-api-call-sub-flow" processor="flow-ref">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:id" whereValue="3cc02e8c-9fb9-49fc-aa55-761267546c67" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:variables>
+						<munit-tools:variable key="currentRecordCount" value="#[1]" />
+						<munit-tools:variable key="updatedContactRecords" value="#[readUrl('classpath://processrecordssubflowtest/mock_contact_records.dwl', 'application/dw')]" />
+						<munit-tools:variable key="totalRecords" value="#[1]" />
+						<munit-tools:variable key="maxTimestamp" value="#['2026-02-17T10:00:00.000Z']" />
+					</munit-tools:variables>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+
+			<munit-tools:mock-when doc:name="Mock flow-ref - publish-to-mq-sub-flow" processor="flow-ref">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:id" whereValue="process-and-publish-customer-ref" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return />
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<munit:set-event doc:name="Set Event - Required Variables">
+				<munit:variables>
+					<munit:variable key="lastRunTimestamp" value="#['2026-02-15T00:00:00.000Z']" />
+					<munit:variable key="startTime" value="#[now()]" />
+					<munit:variable key="pageNumber" value="#[1]" />
+					<munit:variable key="sourceSystem" value="#['Salesforce']" />
+					<munit:variable key="targetSystem" value="#['SMTP']" />
+					<munit:variable key="totalRecordsProcessed" value="#[0]" />
+				</munit:variables>
+			</munit:set-event>
+			<flow-ref name="process-records-sub-flow" doc:name="Execute process-records-sub-flow" />
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:assert-that doc:name="Assert totalRecordsProcessed incremented by currentRecordCount"
+				expression="#[vars.totalRecordsProcessed]"
+				is="#[MunitTools::equalTo(1)]" />
+			<munit-tools:verify-call doc:name="Verify salesforce API call made once" processor="flow-ref" times="1">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:id" whereValue="3cc02e8c-9fb9-49fc-aa55-761267546c67" />
+				</munit-tools:with-attributes>
+			</munit-tools:verify-call>
+			<munit-tools:verify-call doc:name="Verify publish-to-mq called once per record" processor="flow-ref" times="1">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:id" whereValue="process-and-publish-customer-ref" />
+				</munit-tools:with-attributes>
+			</munit-tools:verify-call>
+		</munit:validation>
+
+	</munit:test>
+
+	<munit:test name="fetch-and-process-contacts-flow-test"
+		doc:name="Fetch and Process Contacts Flow - Success (Single Page)"
+		doc:id="fetch-and-process-contacts-flow-test"
+		description="Verifies first page is processed, remainingPages is calculated to 0 for a single-page result, and watermark is updated">
+
+		<munit:behavior>
+			<munit-tools:mock-when doc:name="Mock flow-ref - process-records-sub-flow (First Page)" processor="flow-ref">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:id" whereValue="6ec0e1c4-3d98-4be6-b7c5-2ee53770d176" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:variables>
+						<munit-tools:variable key="totalRecords" value="#[1]" />
+						<munit-tools:variable key="currentRecordCount" value="#[1]" />
+						<munit-tools:variable key="totalRecordsProcessed" value="#[1]" />
+					</munit-tools:variables>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+
+			<munit-tools:mock-when doc:name="Mock flow-ref - update-watermark-flow (Final)" processor="flow-ref">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:id" whereValue="fa8ec8c5-3bd5-4b38-ad0d-d2f6a3b1fb97" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return />
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<munit:set-event doc:name="Set Event - Required Variables">
+				<munit:variables>
+					<munit:variable key="lastRunTimestamp" value="#['2026-02-15T00:00:00.000Z']" />
+					<munit:variable key="startTime" value="#[now()]" />
+					<munit:variable key="pageNumber" value="#[1]" />
+					<munit:variable key="sourceSystem" value="#['Salesforce']" />
+					<munit:variable key="targetSystem" value="#['SMTP']" />
+					<munit:variable key="totalRecordsProcessed" value="#[0]" />
+				</munit:variables>
+			</munit:set-event>
+			<flow-ref name="fetch-and-process-contacts-flow" doc:name="Execute fetch-and-process-contacts-flow" />
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:assert-that doc:name="Assert remainingPages is 0 for single-page result"
+				expression="#[vars.remainingPages]"
+				is="#[MunitTools::equalTo(0)]" />
+			<munit-tools:verify-call doc:name="Verify process-records (first page) called once" processor="flow-ref" times="1">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:id" whereValue="6ec0e1c4-3d98-4be6-b7c5-2ee53770d176" />
+				</munit-tools:with-attributes>
+			</munit-tools:verify-call>
+			<munit-tools:verify-call doc:name="Verify update-watermark (final) called once" processor="flow-ref" times="1">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:id" whereValue="fa8ec8c5-3bd5-4b38-ad0d-d2f6a3b1fb97" />
+				</munit-tools:with-attributes>
+			</munit-tools:verify-call>
+		</munit:validation>
+
+	</munit:test>
+
+	<munit:test name="fetch-and-process-contacts-flow-multi-page-test"
+		doc:name="Fetch and Process Contacts Flow - Multi-Page (remainingPages > 0)"
+		doc:id="fetch-and-process-contacts-flow-multi-page-test"
+		description="Verifies the when branch: with 400 total records and pageSize 200, remainingPages=1, the foreach processes one additional page and calls update-watermark inside the loop">
+
+		<munit:behavior>
+			<munit-tools:mock-when doc:name="Mock flow-ref - process-records-sub-flow (First Page)" processor="flow-ref">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:id" whereValue="6ec0e1c4-3d98-4be6-b7c5-2ee53770d176" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:variables>
+						<munit-tools:variable key="totalRecords" value="#[400]" />
+						<munit-tools:variable key="currentRecordCount" value="#[200]" />
+						<munit-tools:variable key="totalRecordsProcessed" value="#[200]" />
+					</munit-tools:variables>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+
+			<munit-tools:mock-when doc:name="Mock flow-ref - process-records-sub-flow (Next Page)" processor="flow-ref">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:id" whereValue="7d535e81-e7d2-4ddf-8144-ad03f66fbdc3" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return />
+			</munit-tools:mock-when>
+
+			<munit-tools:mock-when doc:name="Mock flow-ref - update-watermark-flow (Inside Loop)" processor="flow-ref">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:id" whereValue="87b900e2-c4b5-452d-b80f-6914e95a8488" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return />
+			</munit-tools:mock-when>
+
+			<munit-tools:mock-when doc:name="Mock flow-ref - update-watermark-flow (Final)" processor="flow-ref">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:id" whereValue="fa8ec8c5-3bd5-4b38-ad0d-d2f6a3b1fb97" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return />
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<munit:set-event doc:name="Set Event - Required Variables">
+				<munit:variables>
+					<munit:variable key="lastRunTimestamp" value="#['2026-02-15T00:00:00.000Z']" />
+					<munit:variable key="startTime" value="#[now()]" />
+					<munit:variable key="pageNumber" value="#[1]" />
+					<munit:variable key="sourceSystem" value="#['Salesforce']" />
+					<munit:variable key="targetSystem" value="#['SMTP']" />
+					<munit:variable key="totalRecordsProcessed" value="#[0]" />
+				</munit:variables>
+			</munit:set-event>
+			<flow-ref name="fetch-and-process-contacts-flow" doc:name="Execute fetch-and-process-contacts-flow" />
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:assert-that doc:name="Assert remainingPages is 1 for two-page result"
+				expression="#[vars.remainingPages]"
+				is="#[MunitTools::equalTo(1)]" />
+			<munit-tools:verify-call doc:name="Verify process-records (next page) called once inside foreach" processor="flow-ref" times="1">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:id" whereValue="7d535e81-e7d2-4ddf-8144-ad03f66fbdc3" />
+				</munit-tools:with-attributes>
+			</munit-tools:verify-call>
+			<munit-tools:verify-call doc:name="Verify update-watermark called once inside foreach loop" processor="flow-ref" times="1">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:id" whereValue="87b900e2-c4b5-452d-b80f-6914e95a8488" />
+				</munit-tools:with-attributes>
+			</munit-tools:verify-call>
+			<munit-tools:verify-call doc:name="Verify update-watermark (final) called once after loop" processor="flow-ref" times="1">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:id" whereValue="fa8ec8c5-3bd5-4b38-ad0d-d2f6a3b1fb97" />
+				</munit-tools:with-attributes>
+			</munit-tools:verify-call>
+		</munit:validation>
+
+	</munit:test>
+	<munit:test name="implementation-test-suite-publish-to-mq-sub-flowTest" doc:id="0f9a6ab5-46a2-4396-b1ec-0bb84a53dd5e" description="Test" >
+		<munit:behavior >
+			<munit:set-event doc:name="Set Event Payload for Contact Object " doc:id="2b463560-c2e6-4038-9f0f-9fafcd8a16d6" >
+				<munit:payload value="#[output json&#10;---&#10;readUrl('classpath://publishtomqsubflowtest/set-event_payload.json')]" mediaType="application/json" />
+			</munit:set-event>
+			<munit-tools:mock-when doc:name="Mock Publish to RabbitMQ" doc:id="c2266def-dcaa-4d3b-9a61-edaf3404d0e1" processor="amqp:publish" >
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="publish-to-rabbitmq" attributeName="doc:id" />
+					<munit-tools:with-attribute whereValue="AMQP_Config" attributeName="config-ref" />
+				</munit-tools:with-attributes>
+			</munit-tools:mock-when>
+		</munit:behavior>
+		<munit:execution >
+			<flow-ref doc:name="Flow-ref to publish-to-mq-sub-flow" doc:id="c1d66d2d-639c-4b49-b69a-3498882056c4" name="publish-to-mq-sub-flow" />
+		</munit:execution>
+		<munit:validation >
+			<munit-tools:assert-equals doc:name="Assert Field" doc:id="b6b948c4-b1e8-423c-b4c6-15b72b6e9c20" actual="#[payload.recipientEmailIds as String]" expected="john@example.com" message="Email not matching" />
+		</munit:validation>
+	</munit:test>
+
+</mule>

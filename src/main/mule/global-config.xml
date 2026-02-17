@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:vm="http://www.mulesoft.org/schema/mule/vm"
+	xmlns:amqp="http://www.mulesoft.org/schema/mule/amqp"
+	xmlns:os="http://www.mulesoft.org/schema/mule/os"
+	xmlns:secure-properties="http://www.mulesoft.org/schema/mule/secure-properties"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="
+http://www.mulesoft.org/schema/mule/vm http://www.mulesoft.org/schema/mule/vm/current/mule-vm.xsd http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+		http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+		http://www.mulesoft.org/schema/mule/secure-properties
+		http://www.mulesoft.org/schema/mule/secure-properties/current/mule-secure-properties.xsd
+		http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd
+		http://www.mulesoft.org/schema/mule/amqp http://www.mulesoft.org/schema/mule/amqp/current/mule-amqp.xsd">
+
+	<vm:config name="VM_Config" doc:name="VM Config"
+		doc:id="b243a196-43ff-40ac-873d-2e20e614228c"
+		sendCorrelationId="ALWAYS">
+		<vm:queues>
+			<vm:queue queueName="contact-updates-trigger"
+				queueType="PERSISTENT" />
+		</vm:queues>
+	</vm:config>
+	
+	<configuration-properties
+		file="properties/${mule.env}-config.yaml"
+		doc:name="Configuration Properties"
+		doc:id="configuration-properties-config" />
+
+	<secure-properties:config
+		name="secure-properties-config"
+		file="properties/${mule.env}-secure.yaml" key="${secure.key}"
+		doc:name="Secure Properties Config" doc:id="secure-properties-config" />
+
+	<http:request-config
+		name="sys-salesforce-api-request-config"
+		doc:name="HTTP Request Config - Salesforce API"
+		doc:id="sys-salesforce-api-request-config">
+		<http:request-connection
+			host="${salesforce.api.host}" port="${salesforce.api.port}">
+			<reconnection >
+				<reconnect frequency="${salesforce.api.reconnection.frequency}" count="${salesforce.api.reconnection.attempts}" />
+			</reconnection>
+		</http:request-connection>
+	</http:request-config>
+
+	<amqp:config name="AMQP_Config" doc:name="AMQP Config"
+		doc:id="amqp-config">
+		<amqp:connection host="${rabbitmq.host}"
+			port="${rabbitmq.port}" username="${secure::rabbitmq.username}"
+			password="${secure::rabbitmq.password}"
+			virtualHost="${rabbitmq.virtualHost}" >
+			<reconnection >
+				<reconnect frequency="${rabbitmq.reconnection.frequency}" count="${rabbitmq.reconnection.attempts}" />
+			</reconnection>
+		</amqp:connection>
+	</amqp:config>
+
+	<os:object-store name="customer-watermark-store"
+		doc:name="Object Store - Customer Watermark"
+		doc:id="customer-watermark-store" persistent="true" maxEntries="1"
+		entryTtl="0" expirationInterval="0" expirationIntervalUnit="DAYS" />
+
+	<global-property doc:name="Global Property"
+		doc:id="global-property-secure-key" name="secure.key"
+		value="SFInterview@2026" />
+	<global-property doc:name="Global Property"
+		doc:id="global-property-mule-env" name="mule.env" value="local" />
+
+	<configuration doc:name="Configuration"
+		doc:id="global-configuration"
+		defaultErrorHandler-ref="global-error-handler" />
+</mule>

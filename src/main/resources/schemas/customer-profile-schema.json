@@ -1,0 +1,92 @@
+{
+	"$schema": "http://json-schema.org/draft-07/schema#",
+	"title": "Customer Profile Schema",
+	"description": "Canonical schema for customer profile data from Salesforce System API",
+	"type": "object",
+	"required": [
+		"accountId",
+		"birthdate",
+		"department",
+		"email",
+		"mobile"
+	],
+	"properties": {
+		"Id": {
+			"type": "string",
+			"description": "Salesforce customer contact record ID",
+			"pattern": "^[a-zA-Z0-9]{15,18}$"
+		},
+		"firstName": {
+			"type": "string",
+			"minLength": 1,
+			"maxLength": 255,
+			"description": "Customer first name"
+		},
+		"lastName": {
+			"type": "string",
+			"minLength": 1,
+			"maxLength": 255,
+			"description": "Customer last name"
+		},
+		"accountId": {
+			"type": "string",
+			"description": "Salesforce account ID",
+			"pattern": "^[a-zA-Z0-9]{15,18}$"
+		},
+		"birthdate": {
+			"type": "string",
+			"format": "date",
+			"pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+			"description": "Customer birthdate in YYYY-MM-DD format"
+		},
+		"department": {
+			"type": "string",
+			"minLength": 1,
+			"maxLength": 255,
+			"description": "Customer department"
+		},
+		"email": {
+			"type": "string",
+			"format": "email",
+			"pattern": "^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$",
+			"description": "Customer email address"
+		},
+		"mobile": {
+			"type": "string",
+			"minLength": 1,
+			"description": "Customer mobile phone number"
+		},
+		"address": {
+			"type": "object",
+			"description": "Customer mailing address",
+			"properties": {
+				"street": {
+					"type": ["string", "null"],
+					"description": "Street address"
+				},
+				"city": {
+					"type": ["string", "null"],
+					"description": "City"
+				},
+				"state": {
+					"type": ["string", "null"],
+					"description": "State or province"
+				},
+				"zipCode": {
+					"type": ["string", "null"],
+					"description": "Postal/ZIP code"
+				},
+				"country": {
+					"type": ["string", "null"],
+					"description": "Country"
+				}
+			}
+		},
+		"updatedDate": {
+			"type": "string",
+			"format": "date-time",
+			"description": "Record last modified timestamp in ISO 8601 format"
+		}
+	},
+	"additionalProperties": false
+}
