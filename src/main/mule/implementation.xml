@@ -115,7 +115,7 @@ payload]]]></amqp:body>
 
 	<sub-flow name="salesforce-system-api-call-sub-flow" doc:id="d9f8ab0c-eccd-4796-a9b4-4defe5fa6230" >
 		<logger level="INFO" doc:name="BEFORE_CALL" doc:id="5fdb3f56-f65f-4dd9-9091-9091f39152bd" message="#[output application/json indent = false&#10;var startTime = vars.startTime default now()&#10;var elapsedTime = (if (! isEmpty(startTime) ) (now() - startTime) as Number {unit: &quot;milliseconds&quot;} else 0)&#10;---&#10;{&#10;	&quot;event&quot;: &quot;BEFORE_CALL&quot;,&#10;	&quot;message&quot;: &quot;Calling sys-salesforce-api GET contacts&quot;,&#10;	&quot;transactionId&quot;: correlationId,&#10;	&quot;businessId&quot;: '',&#10;	&quot;timestamp&quot;: now() as String { format: &quot;yyyy-MM-dd'T'HH:mm:ss.SSS'Z'&quot; },&#10;	&quot;elapsedTime&quot;: elapsedTime,&#10;	&quot;sourceSystem&quot;: vars.sourceSystem default '',&#10;	&quot;targetSystem&quot;:vars.targetSystem,&#10;	&quot;application&quot;: Mule::p(&quot;app.name&quot;),&#10;	&quot;environment&quot;: Mule::p(&quot;mule.env&quot;)&#10;}]" />
-		<http:request doc:name="GET Customers from Salesforce API" doc:id="e77a7326-a3d8-4b5c-8c58-ce53643a0c9b" config-ref="sys-salesforce-api-request-config" path="${salesforce.api.customers.path}" sendCorrelationId="ALWAYS" correlationId="#[correlationId]" >
+		<http:request doc:name="GET Customers from Salesforce API" doc:id="e77a7326-a3d8-4b5c-8c58-ce53643a0c9b" config-ref="sys-salesforce-api-request-config" path="${salesforce.api.customers.path}" sendCorrelationId="ALWAYS" correlationId="#[correlationId]" responseTimeout="${salesforce.api.response.timeout}">
 			<http:headers ><![CDATA[#[output application/java
 ---
 {

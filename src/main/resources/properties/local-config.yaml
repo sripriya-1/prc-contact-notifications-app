@@ -22,6 +22,8 @@ salesforce:
     protocol: "HTTPS"
     customers:
       path: "api/v1/contacts"
+    response:
+      timeout: "60000"
     reconnection:
       frequency: "5000"
       attempts: "3"
